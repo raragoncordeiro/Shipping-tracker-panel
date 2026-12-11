@@ -76,6 +76,7 @@ details summary{cursor:pointer;color:var(--muted);font-size:13px}
   <p>Maersk · Hapag-Lloyd · CMA CGM · ONE · Evergreen · COSCO · MSC</p></div>
   <div class="row" style="flex:0 0 auto">
     <button id="runNow" class="small">Run now</button>
+    <a id="dlr" class="small" style="color:#fff;font-size:13px" href="#" role="button">Open report ↗</a>
     <a id="dl" class="small" style="color:#fff;font-size:13px" href="#" role="button">Download Excel ↓</a>
   </div>
 </div></header>
@@ -352,6 +353,16 @@ $("dl").onclick = async e => {
     const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob());
     a.download = `shipping_news_${new Date().toISOString().slice(0,10)}.xlsx`; a.click();
   } catch { say("tokenMsg","No Excel yet. Run it first.",false); $("unlockCard").classList.remove("hide"); }
+};
+$("dlr").onclick = async e => {
+  e.preventDefault(); if (!TOKEN) return alertTop();
+  const w = window.open("", "_blank");
+  try {
+    const r = await fetch(`${API}/contents/data/report.html`, {headers:{Authorization:`Bearer ${TOKEN}`, Accept:"application/vnd.github.raw"}});
+    if (!r.ok) throw 0;
+    const url = URL.createObjectURL(new Blob([await r.text()], {type:"text/html"}));
+    if (w) w.location = url; else location.href = url;
+  } catch { if (w) w.close(); say("tokenMsg","No report yet. Run it first.",false); $("unlockCard").classList.remove("hide"); }
 };
 const esc = s => (s||"").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
