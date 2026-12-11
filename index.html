@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shipping News Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f4f6f9; --card:#ffffff; --ink:#14213d; --muted:#5b6b82; --line:#e2e7ef;
+  --accent:#0b5cad; --accent-ink:#ffffff; --good:#1a7f4b; --warn:#b26a00; --bad:#b42318;
+  --chip:#eef3fa; --rate:#fff2cc;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0e1420; --card:#161e2e; --ink:#e7ecf4; --muted:#9aa8bd; --line:#263248;
+    --accent:#4c9be8; --accent-ink:#0b1220; --chip:#1e2a40; --rate:#3a3214; }
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+header{background:var(--ink);color:#fff;padding:22px 16px}
+@media (prefers-color-scheme: dark){header{background:#0a2540}}
+header .wrap{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header h1{margin:0;font-size:20px;font-weight:700;letter-spacing:-.01em}
+header p{margin:2px 0 0;opacity:.75;font-size:13px}
+.wrap{max-width:1080px;margin:0 auto}
+main{padding:20px 16px 60px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px}
+.card h2{margin:0 0 4px;font-size:15px;font-weight:600}
+.card .sub{margin:0 0 14px;color:var(--muted);font-size:13px}
+label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin:10px 0 4px;text-transform:uppercase;letter-spacing:.04em}
+input[type=text],input[type=email],input[type=password],input[type=time],select{
+  width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit}
+button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:9px 14px;cursor:pointer;background:var(--accent);color:var(--accent-ink)}
+button.ghost{background:transparent;color:var(--accent);border:1px solid var(--line)}
+button.small{padding:5px 9px;font-size:13px}
+button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;align-items:center}
+.row > *{flex:1}
+.row > button{flex:0 0 auto}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chip{background:var(--chip);border-radius:999px;padding:4px 6px 4px 11px;font-size:13px;display:inline-flex;align-items:center;gap:6px}
+.chip button{background:transparent;color:var(--muted);padding:0 6px;font-size:15px;line-height:1}
+.days{display:flex;gap:4px;flex-wrap:wrap}
+.days label{margin:0;text-transform:none;letter-spacing:0;font-weight:500;color:var(--ink);background:var(--chip);border-radius:6px;padding:5px 9px;cursor:pointer;font-size:13px}
+.days input{display:none}
+.days label:has(input:checked){background:var(--accent);color:var(--accent-ink)}
+.msg{font-size:13px;margin-top:10px;min-height:1em}
+.msg.ok{color:var(--good)} .msg.err{color:var(--bad)}
+.unused{display:flex;gap:16px;flex-wrap:wrap}
+.stat div{flex:1;min-width:90px}
+.stat b{display:block;font-size:26px;font-weight:700}
+.stat span{font-size:12px;color:var(--muted)}
+.runs{list-style:none;margin:0;padding:0}
+.runs li{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-bottom:1px solid var(--line);font-size:13px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;vertical-align:middle}
+.wide{grid-column:1/-1}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--muted);font-weight:600;padding:8px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+td a{color:var(--accent);text-decoration:none;font-weight:500}
+tr.rate td{background:var(--rate)}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+.filters select,.filters input{width:auto;flex:1;min-width:140px}
+.lock{font-size:13px;color:var(--muted)}
+.hide{display:none}
+code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:12px}
+details summary{cursor:pointer;color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div><h1>Shipping News Tracker</h1>
+  <p>Maersk · Hapag-Lloyd · CMA CGM · ONE · Evergreen · COSCO · MSC</p></div>
+  <div class="row" style="flex:0 0 auto">
+    <button id="runNow" class="small">Run now</button>
+    <a id="dl" class="small" style="color:#fff;font-size:13px" href="#" role="button">Download Excel ↓</a>
+  </div>
+</div></header>
+
+<main class="wrap">
+  <!-- Unlock -->
+  <div class="card" id="unlockCard" style="margin-bottom:16px">
+    <h2>🔒 Connect to GitHub</h2>
+    <p class="sub">Paste your access key once. It stays in this browser only and is never sent anywhere except GitHub.
+      Your data is private: nothing shows until you connect.</p>
+    <div class="row"><input id="token" type="password" placeholder="github_pat_…"><button id="saveToken">Connect</button></div>
+    <details style="margin-top:10px"><summary>How do I get an access key?</summary>
+      <ol style="font-size:13px;color:var(--muted)">
+        <li>github.com → your photo → <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</b></li>
+        <li>Name: <code>tracker panel</code> · Expiration: 1 year · Repository access: <b>Only select repositories</b> → this repo</li>
+        <li>Permissions → Repository: <b>Contents</b> Read and write · <b>Actions</b> Read and write · <b>Secrets</b> Read and write</li>
+        <li>Generate, copy, paste it here.</li>
+      </ol></details>
+    <div id="tokenMsg" class="msg"></div>
+  </div>
+
+  <div class="grid">
+    <!-- Recipients -->
+    <div class="card">
+      <h2>📬 Who gets the Excel</h2>
+      <p class="sub">Everyone here gets the daily email with the Excel attached.</p>
+      <div class="chips" id="chips"></div>
+      <div class="row"><input id="newEmail" type="email" placeholder="name@company.com"><button id="addEmail" class="ghost">Add</button></div>
+      <div class="row" style="margin-top:12px"><button id="saveRecipients">Save recipients</button></div>
+      <div id="recMsg" class="msg"></div>
+    </div>
+
+    <!-- Schedule -->
+    <div class="card">
+      <h2>⏰ Schedule</h2>
+      <p class="sub">Each run checks all websites. Tick “email” to send the Excel after that run.
+        Daylight-saving time is handled automatically.</p>
+      <div id="runList"></div>
+      <label>Add a run</label>
+      <div class="row">
+        <input id="newTime" type="time" step="3600" value="12:00" style="max-width:130px">
+        <select id="newTz">
+          <option value="America/New_York">New York</option>
+          <option value="Europe/London">London</option>
+          <option value="America/Sao_Paulo">São Paulo</option>
+          <option value="Europe/Geneva">Geneva</option>
+          <option value="Asia/Shanghai">Shanghai</option>
+          <option value="Asia/Singapore">Singapore</option>
+        </select>
+        <button id="addTime" class="ghost">Add</button>
+      </div>
+      <label>Days</label>
+      <div class="days" id="days"></div>
+      <div class="row" style="margin-top:14px"><button id="saveSchedule">Save schedule</button></div>
+      <div id="schMsg" class="msg"></div>
+    </div>
+
+    <!-- Status -->
+    <div class="card">
+      <h2>📊 Status</h2>
+      <p class="sub" id="lastUpdated">Loading…</p>
+      <label>Recent runs</label>
+      <ul class="runs" id="runs"><li>Loading…</li></ul>
+    </div>
+
+    <!-- Sender -->
+    <div class="card">
+      <h2>✉️ Sending account</h2>
+      <p class="sub">The Gmail account the robot sends from (uses a Google <b>app password</b>, not your normal password). Set once.</p>
+      <label>Gmail address</label><input id="sender" type="email" placeholder="tracker.sender@gmail.com">
+      <label>App password (16 letters)</label><input id="appPw" type="password" placeholder="xxxx xxxx xxxx xxxx">
+      <div class="row" style="margin-top:12px"><button id="saveSender">Save sending account</button></div>
+      <div id="sendMsg" class="msg"></div>
+    </div>
+
+  </div>
+</main>
+
+<script type="module">
+import nacl from "https://cdn.jsdelivr.net/npm/tweetnacl@1.0.3/+esm";
+import blake from "https://cdn.jsdelivr.net/npm/blakejs@1.2.1/+esm";
+
+// ---- where am I? (works on <user>.github.io/<repo>/ ; override with ?repo=owner/name)
+const qs = new URLSearchParams(location.search);
+// The tracker repo is PRIVATE: this page holds no data. Everything loads through
+// the GitHub API with your access key, which never leaves this browser.
+const [OWNER, REPO] = (qs.get("repo") || "raragoncordeiro/shipping-news-tracker").split("/");
+const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
+
+const store = {
+  get(k){ try { return localStorage.getItem(k) || ""; } catch { return ""; } },
+  set(k,v){ try { localStorage.setItem(k,v); } catch {} },
+};
+let TOKEN = store.get("tracker_token");
+const $ = id => document.getElementById(id);
+const say = (id, text, ok=true) => { const el=$(id); el.textContent=text; el.className="msg "+(ok?"ok":"err"); };
+
+async function gh(path, opts={}){
+  const headers = {"Accept":"application/vnd.github+json", ...(opts.headers||{})};
+  if (TOKEN) headers.Authorization = `Bearer ${TOKEN}`;
+  const r = await fetch(path.startsWith("http")?path:API+path, {...opts, headers});
+  if (!r.ok && r.status !== 204) throw new Error(`${r.status} ${(await r.text()).slice(0,120)}`);
+  return r.status === 204 ? null : r.json();
+}
+const needToken = id => { if (!TOKEN){ say(id,"Connect to GitHub first (top of the page).",false); return true;} return false; };
+
+// ---- settings.json
+let settings = null, settingsSha = null;
+const b64 = s => btoa(unescape(encodeURIComponent(s)));
+const unb64 = s => decodeURIComponent(escape(atob(s.replace(/\n/g,""))));
+async function loadSettings(){
+  if (TOKEN){
+    const f = await gh(`/contents/settings.json`);
+    settingsSha = f.sha; settings = JSON.parse(unb64(f.content));
+  } else {
+    throw new Error("locked");
+  }
+  renderSchedule(); renderRecipients();
+}
+async function saveSettings(note){
+  settings.updated_at = new Date().toISOString();
+  const f = await gh(`/contents/settings.json`);
+  const r = await gh(`/contents/settings.json`, {method:"PUT", body: JSON.stringify({
+    message: note, content: b64(JSON.stringify(settings,null,2)+"\n"), sha: f.sha })});
+  settingsSha = r.content.sha;
+}
+
+// ---- secrets (sealed box, same as libsodium crypto_box_seal)
+function sealedBox(msg, pk){
+  const eph = nacl.box.keyPair();
+  const nonceIn = new Uint8Array(64); nonceIn.set(eph.publicKey); nonceIn.set(pk, 32);
+  const nonce = blake.blake2b(nonceIn, null, 24);
+  const ct = nacl.box(new TextEncoder().encode(msg), nonce, pk, eph.secretKey);
+  const out = new Uint8Array(32 + ct.length); out.set(eph.publicKey); out.set(ct, 32);
+  return out;
+}
+const toB64 = u8 => btoa(String.fromCharCode(...u8));
+const fromB64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function setSecret(name, value){
+  const key = await gh(`/actions/secrets/public-key`);
+  const enc = toB64(sealedBox(value, fromB64(key.key)));
+  await gh(`/actions/secrets/${name}`, {method:"PUT", body: JSON.stringify({encrypted_value: enc, key_id: key.key_id})});
+}
+
+// ---- recipients
+const mask = e => { const [u,d] = e.split("@"); return (u[0]||"") + "•••@" + d; };
+let recipients = (store.get("tracker_recipients") || "").split(",").filter(Boolean);
+function renderRecipients(){
+  const chips = $("chips"); chips.innerHTML = "";
+  const list = recipients.length ? recipients : (settings?.recipients_masked||[]);
+  if (!list.length) chips.innerHTML = '<span class="lock">No recipients yet.</span>';
+  list.forEach((e,i) => {
+    const c = document.createElement("span"); c.className = "chip"; c.textContent = e;
+    if (recipients.length){ const x = document.createElement("button"); x.textContent="×"; x.title="Remove";
+      x.onclick = () => { recipients.splice(i,1); renderRecipients(); }; c.appendChild(x); }
+    chips.appendChild(c);
+  });
+  if (!recipients.length && list.length){
+    const n = document.createElement("div"); n.className="lock";
+    n.textContent = "Addresses are hidden for privacy. To change the list on this device, add the full list again.";
+    chips.appendChild(n);
+  }
+}
+$("addEmail").onclick = () => {
+  const v = $("newEmail").value.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return say("recMsg","That doesn't look like an email address.",false);
+  if (!recipients.includes(v)) recipients.push(v);
+  $("newEmail").value = ""; renderRecipients(); say("recMsg","Added. Click Save recipients to apply.");
+};
+$("newEmail").addEventListener("keydown", e => { if (e.key==="Enter") $("addEmail").click(); });
+$("saveRecipients").onclick = async () => {
+  if (needToken("recMsg")) return;
+  if (!recipients.length) return say("recMsg","Add at least one email.",false);
+  try {
+    say("recMsg","Saving…");
+    await setSecret("EMAIL_TO", recipients.join(","));
+    settings.recipients_masked = recipients.map(mask);
+    await saveSettings("Update recipients");
+    store.set("tracker_recipients", recipients.join(","));
+    renderRecipients(); say("recMsg",`Saved. ${recipients.length} recipient(s) will get the Excel.`);
+  } catch(e){ say("recMsg","Could not save: "+e.message,false); }
+};
+
+// ---- schedule
+const DAYS = ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"];
+const fmt = t => { const h=+t.split(":")[0]; return `${(h%12)||12}:00 ${h<12?"AM":"PM"}`; };
+const TZNAME = tz => ({ "America/New_York":"New York","Europe/London":"London","America/Sao_Paulo":"São Paulo",
+  "Europe/Geneva":"Geneva","Asia/Shanghai":"Shanghai","Asia/Singapore":"Singapore" }[tz] || tz);
+function renderSchedule(){
+  const list = $("runList"); list.innerHTML = "";
+  settings.runs.forEach((r,i) => {
+    const row = document.createElement("div"); row.className = "row";
+    row.style.cssText = "justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--line)";
+    row.innerHTML = `<span style="flex:1"><b>${fmt(r.time)}</b> ${esc(TZNAME(r.timezone))}</span>
+      <label style="margin:0;text-transform:none;letter-spacing:0;color:var(--ink);font-weight:500;flex:0 0 auto">
+        <input type="checkbox" ${r.email?"checked":""}> email</label>`;
+    row.querySelector("input").onchange = e => { r.email = e.target.checked; };
+    const x = document.createElement("button"); x.className="ghost small"; x.textContent="Remove";
+    x.onclick = () => { settings.runs.splice(i,1); renderSchedule(); }; row.appendChild(x);
+    list.appendChild(row);
+  });
+  if (!settings.runs.length) list.innerHTML = '<span class="lock">No runs scheduled.</span>';
+  const d = $("days"); d.innerHTML = "";
+  DAYS.forEach(day => { const l=document.createElement("label");
+    l.innerHTML = `<input type="checkbox" value="${day}" ${settings.days.includes(day)?"checked":""}>${day}`; d.appendChild(l); });
+}
+$("addTime").onclick = () => {
+  const t = $("newTime").value; if (!t) return;
+  const time = t.split(":")[0].padStart(2,"0") + ":00", tz = $("newTz").value;
+  if (!settings.runs.some(r => r.time===time && r.timezone===tz)) settings.runs.push({time, timezone: tz, email: true});
+  renderSchedule();
+};
+$("saveSchedule").onclick = async () => {
+  if (needToken("schMsg")) return;
+  settings.days = [...document.querySelectorAll("#days input:checked")].map(i => i.value);
+  if (!settings.runs.length) return say("schMsg","Add at least one run.",false);
+  try { say("schMsg","Saving…"); await saveSettings("Update schedule");
+    say("schMsg", "Saved: " + settings.runs.map(r => `${fmt(r.time)} ${TZNAME(r.timezone)}${r.email?" (email)":""}`).join(", "));
+  } catch(e){ say("schMsg","Could not save: "+e.message,false); }
+};
+
+// ---- sender
+$("saveSender").onclick = async () => {
+  if (needToken("sendMsg")) return;
+  const u = $("sender").value.trim(), p = $("appPw").value.replace(/\s/g,"");
+  if (!u || p.length < 16) return say("sendMsg","Enter the Gmail address and the 16-letter app password.",false);
+  try { say("sendMsg","Saving…"); await setSecret("EMAIL_USER", u); await setSecret("EMAIL_APP_PASSWORD", p);
+    $("appPw").value = ""; say("sendMsg","Saved. Click Run now to send a test.");
+  } catch(e){ say("sendMsg","Could not save: "+e.message,false); }
+};
+
+// ---- run now + status
+$("runNow").onclick = async () => {
+  if (!TOKEN){ alertTop(); return; }
+  $("runNow").disabled = true; $("runNow").textContent = "Starting…";
+  try { await gh(`/actions/workflows/scrape.yml/dispatches`, {method:"POST", body: JSON.stringify({ref:"main", inputs:{email:"true"}})});
+    $("runNow").textContent = "Started ✓ (5–10 min)"; setTimeout(loadRuns, 4000);
+  } catch(e){ $("runNow").textContent = "Failed"; console.error(e); }
+  setTimeout(() => { $("runNow").disabled=false; $("runNow").textContent="Run now"; }, 15000);
+};
+function alertTop(){ say("tokenMsg","Connect to GitHub first to start a run.",false); $("unlockCard").scrollIntoView({behavior:"smooth"}); }
+async function loadRuns(){
+  try {
+    const r = await gh(`/actions/runs?per_page=12`);
+    const ul = $("runs"); ul.innerHTML = "";
+    const real = r.workflow_runs.filter(w => w.event==="workflow_dispatch" || w.conclusion !== "skipped");
+    (real.length?real:r.workflow_runs).slice(0,6).forEach(w => {
+      const col = w.status!=="completed" ? "var(--warn)" : w.conclusion==="success" ? "var(--good)" : "var(--bad)";
+      const label = w.status!=="completed" ? "running" : w.conclusion;
+      const li = document.createElement("li");
+      li.innerHTML = `<span><span class="dot" style="background:${col}"></span>${new Date(w.created_at).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"})}</span>
+        <a href="${w.html_url}" target="_blank" style="color:var(--muted)">${label} · ${w.event==="schedule"?"scheduled":"manual"}</a>`;
+      ul.appendChild(li);
+    });
+    if (!ul.children.length) ul.innerHTML = "<li>No runs yet. Click Run now.</li>";
+  } catch(e){ $("runs").innerHTML = `<li>Couldn't load runs.</li>`; }
+}
+
+// ---- last update + Excel download (private repo, via API)
+async function loadNews(){
+  if (!TOKEN){ $("lastUpdated").textContent = "Connect to see status."; return; }
+  try {
+    const r = await fetch(`${API}/contents/data/shipping_news.csv`, {headers:{Authorization:`Bearer ${TOKEN}`, Accept:"application/vnd.github.raw"}});
+    if (!r.ok) throw 0;
+    const lines = (await r.text()).trim().split("\n").length - 1;
+    $("lastUpdated").textContent = `${lines} announcements in the Excel so far.`;
+  } catch { $("lastUpdated").textContent = "Waiting for the first run."; }
+}
+$("dl").onclick = async e => {
+  e.preventDefault(); if (!TOKEN) return alertTop();
+  try {
+    const r = await fetch(`${API}/contents/data/shipping_news.xlsx`, {headers:{Authorization:`Bearer ${TOKEN}`, Accept:"application/vnd.github.raw"}});
+    if (!r.ok) throw 0;
+    const a = document.createElement("a"); a.href = URL.createObjectURL(await r.blob());
+    a.download = `shipping_news_${new Date().toISOString().slice(0,10)}.xlsx`; a.click();
+  } catch { say("tokenMsg","No Excel yet. Run it first.",false); $("unlockCard").classList.remove("hide"); }
+};
+const esc = s => (s||"").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+// ---- token
+function showLock(){
+  $("unlockCard").classList.toggle("hide", !!TOKEN);
+  document.querySelectorAll("#saveRecipients,#saveSchedule,#saveSender").forEach(b => b.title = TOKEN ? "" : "Connect to GitHub first");
+}
+$("saveToken").onclick = async () => {
+  TOKEN = $("token").value.trim();
+  try { await gh(""); store.set("tracker_token", TOKEN); say("tokenMsg","Connected."); showLock(); loadSettings(); if (TOKEN){ loadRuns(); loadNews(); } else { $("runs").innerHTML = "<li>Connect to see runs.</li>"; loadNews(); } }
+  catch(e){ TOKEN=""; say("tokenMsg","That key didn't work: "+e.message,false); }
+};
+
+showLock();
+loadSettings().catch(()=>{ settings={runs:[{time:"18:00",timezone:"America/New_York",email:true},{time:"07:00",timezone:"Europe/London",email:true}],days:DAYS,recipients_masked:[]}; renderSchedule(); renderRecipients(); });
+if (TOKEN){ loadRuns(); loadNews(); } else { $("runs").innerHTML = "<li>Connect to see runs.</li>"; loadNews(); }
+</script>
+</body>
+</html>
