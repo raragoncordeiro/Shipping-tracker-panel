@@ -68,14 +68,38 @@ tr.rate td{background:var(--rate)}
 .hide{display:none}
 code{background:var(--chip);padding:1px 5px;border-radius:4px;font-size:12px}
 details summary{cursor:pointer;color:var(--muted);font-size:13px}
+#pinGate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px}
+#pinGate .card{width:100%;max-width:360px}
+#pinGate input{margin-bottom:8px}
+body.locked header, body.locked main{display:none}
+body:not(.locked) #pinGate{display:none}
+.linkbtn{background:none;border:0;color:var(--muted);padding:0;font-size:12px;text-decoration:underline;cursor:pointer}
 </style>
 </head>
-<body>
+<body class="locked">
+<div id="pinGate"><div class="card">
+  <h2>Shipping News Tracker</h2>
+  <div id="pinEnter">
+    <p class="sub">Enter your PIN.</p>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="PIN" maxlength="8">
+    <button id="pinGo" style="width:100%">Unlock</button>
+    <div style="margin-top:10px"><button class="linkbtn" id="pinForgot">Forgot PIN? Reset this device</button></div>
+  </div>
+  <div id="pinSetup" class="hide">
+    <p class="sub">First time on this device: paste your GitHub access key and choose a PIN. The key is saved on this device encrypted with your PIN.</p>
+    <input id="setupToken" type="password" placeholder="GitHub access key (github_pat_…)">
+    <input id="setupPin" type="password" inputmode="numeric" placeholder="New PIN (4–8 digits)" maxlength="8">
+    <input id="setupPin2" type="password" inputmode="numeric" placeholder="Repeat PIN" maxlength="8">
+    <button id="setupGo" style="width:100%">Save and unlock</button>
+  </div>
+  <div id="pinMsg" class="msg"></div>
+</div></div>
 <header><div class="wrap">
   <div><h1>Shipping News Tracker</h1>
   <p>Maersk · Hapag-Lloyd · CMA CGM · ONE · Evergreen · COSCO · MSC</p></div>
   <div class="row" style="flex:0 0 auto">
     <button id="runNow" class="small">Run now</button>
+    <button id="lockBtn" class="small ghost" style="color:#fff;border-color:rgba(255,255,255,.4)">Lock</button>
     <a id="dlr" class="small" style="color:#fff;font-size:13px" href="#" role="button">Open report ↗</a>
     <a id="dl" class="small" style="color:#fff;font-size:13px" href="#" role="button">Download Excel ↓</a>
   </div>
@@ -170,7 +194,7 @@ const store = {
   get(k){ try { return localStorage.getItem(k) || ""; } catch { return ""; } },
   set(k,v){ try { localStorage.setItem(k,v); } catch {} },
 };
-let TOKEN = store.get("tracker_token");
+let TOKEN = "";
 const $ = id => document.getElementById(id);
 const say = (id, text, ok=true) => { const el=$(id); el.textContent=text; el.className="msg "+(ok?"ok":"err"); };
 
@@ -367,19 +391,78 @@ $("dlr").onclick = async e => {
 const esc = s => (s||"").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 // ---- token
-function showLock(){
-  $("unlockCard").classList.toggle("hide", !!TOKEN);
-  document.querySelectorAll("#saveRecipients,#saveSchedule,#saveSender").forEach(b => b.title = TOKEN ? "" : "Connect to GitHub first");
-}
-$("saveToken").onclick = async () => {
-  TOKEN = $("token").value.trim();
-  try { await gh(""); store.set("tracker_token", TOKEN); say("tokenMsg","Connected."); showLock(); loadSettings(); if (TOKEN){ loadRuns(); loadNews(); } else { $("runs").innerHTML = "<li>Connect to see runs.</li>"; loadNews(); } }
-  catch(e){ TOKEN=""; say("tokenMsg","That key didn't work: "+e.message,false); }
-};
+function showLock(){ $("unlockCard").classList.add("hide"); }
 
-showLock();
-loadSettings().catch(()=>{ settings={runs:[{time:"18:00",timezone:"America/New_York",email:true},{time:"07:00",timezone:"Europe/London",email:true}],days:DAYS,recipients_masked:[]}; renderSchedule(); renderRecipients(); });
-if (TOKEN){ loadRuns(); loadNews(); } else { $("runs").innerHTML = "<li>Connect to see runs.</li>"; loadNews(); }
+// ---- PIN lock: the GitHub key is kept on this device encrypted with the PIN (PBKDF2 + AES-GCM)
+const enc = new TextEncoder(), dec = new TextDecoder();
+const b64e = u8 => btoa(String.fromCharCode(...new Uint8Array(u8)));
+const b64d = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function pinKey(pin, salt){
+  const base = await crypto.subtle.importKey("raw", enc.encode(pin), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2", salt, iterations:250000, hash:"SHA-256"}, base,
+    {name:"AES-GCM", length:256}, false, ["encrypt","decrypt"]);
+}
+async function sealToken(tok, pin){
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({name:"AES-GCM", iv}, await pinKey(pin, salt), enc.encode(tok));
+  return JSON.stringify({s:b64e(salt), i:b64e(iv), c:b64e(ct)});
+}
+async function openToken(blob, pin){
+  const o = JSON.parse(blob);
+  const pt = await crypto.subtle.decrypt({name:"AES-GCM", iv:b64d(o.i)}, await pinKey(pin, b64d(o.s)), b64d(o.c));
+  return dec.decode(pt);
+}
+const pinSay = (t, ok=false) => { $("pinMsg").textContent = t; $("pinMsg").className = "msg " + (ok?"ok":"err"); };
+function gateMode(){
+  const has = !!store.get("tracker_key");
+  $("pinEnter").classList.toggle("hide", !has);
+  $("pinSetup").classList.toggle("hide", has);
+  const legacy = store.get("tracker_token");          // key saved by the older version, unencrypted
+  if (!has && legacy) $("setupToken").value = legacy;
+  setTimeout(() => (has ? $("pin") : $("setupToken")).focus(), 50);
+}
+function unlockUI(){
+  document.body.classList.remove("locked");
+  try { localStorage.removeItem("tracker_token"); } catch {}
+  showLock();
+  loadSettings().catch(() => { settings = {runs:[{time:"18:00",timezone:"America/New_York",email:true},{time:"07:00",timezone:"Europe/London",email:true}],days:DAYS,recipients_masked:[]}; renderSchedule(); renderRecipients(); });
+  loadRuns(); loadNews();
+}
+$("pinGo").onclick = async () => {
+  const pin = $("pin").value.trim();
+  if (!/^\d{4,8}$/.test(pin)) return pinSay("The PIN is 4–8 digits.");
+  try {
+    TOKEN = await openToken(store.get("tracker_key"), pin);
+    store.set("tracker_fails", "0"); $("pin").value = ""; unlockUI();
+  } catch {
+    const n = (+store.get("tracker_fails") || 0) + 1; store.set("tracker_fails", String(n));
+    if (n >= 5) { try { localStorage.removeItem("tracker_key"); } catch {} store.set("tracker_fails","0");
+      pinSay("5 wrong PINs: the saved key was erased from this device. Paste your GitHub key again."); gateMode(); }
+    else pinSay(`Wrong PIN. ${5 - n} tries left.`);
+    $("pin").value = "";
+  }
+};
+$("pin").addEventListener("keydown", e => { if (e.key === "Enter") $("pinGo").click(); });
+$("pinForgot").onclick = () => {
+  try { localStorage.removeItem("tracker_key"); } catch {}
+  pinSay("Saved key erased from this device. Paste your GitHub key and choose a new PIN.", true); gateMode();
+};
+$("setupGo").onclick = async () => {
+  const tok = $("setupToken").value.trim(), p1 = $("setupPin").value.trim(), p2 = $("setupPin2").value.trim();
+  if (!tok) return pinSay("Paste your GitHub access key.");
+  if (!/^\d{4,8}$/.test(p1)) return pinSay("Choose a PIN of 4–8 digits.");
+  if (p1 !== p2) return pinSay("The two PINs don't match.");
+  TOKEN = tok;
+  try { await gh(""); }
+  catch(e){ TOKEN = ""; return pinSay("That key didn't work: " + e.message); }
+  store.set("tracker_key", await sealToken(tok, p1)); store.set("tracker_fails","0");
+  ["setupToken","setupPin","setupPin2"].forEach(id => $(id).value = "");
+  unlockUI();
+};
+$("setupPin2").addEventListener("keydown", e => { if (e.key === "Enter") $("setupGo").click(); });
+$("lockBtn").onclick = () => { TOKEN = ""; location.reload(); };
+
+gateMode();
 </script>
 </body>
 </html>
